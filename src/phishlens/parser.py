@@ -24,7 +24,7 @@ from phishlens.models import (
 )
 
 URL_REGEX = re.compile(
-    r"(?:https?://|ftp://)[^\s<>\"'{}]+",
+    r"(?:https?://|ftp://)(?:\[[0-9a-fA-F:]+\]|[^\s<>\"'{}\[\]()]+)[^\s<>\"'{}\[\]]*",
     re.IGNORECASE,
 )
 
@@ -157,52 +157,58 @@ def _parse_auth_headers(msg: EmailMessage) -> AuthResults:
     spf_domain: str | None = None
     dkim_domain: str | None = None
 
-    auth_res_headers = [
-        str(v) for v in msg.get_all("Authentication-Results", [])
-    ] + [str(v) for v in msg.get_all("ARC-Authentication-Results", [])]
+    primary_auth_headers = [str(v) for v in msg.get_all("Authentication-Results", [])]
+    arc_auth_headers = [str(v) for v in msg.get_all("ARC-Authentication-Results", [])]
 
-    for header in auth_res_headers:
-        for clause in header.split(";"):
-            clause_str = clause.strip()
-            if not clause_str:
-                continue
+    def _consume_auth_headers(headers_list: list[str], *, allow_dkim_override: bool) -> None:
+        nonlocal spf, dkim, dmarc, spf_domain, dkim_domain
+        for header in headers_list:
+            for clause in header.split(";"):
+                clause_str = clause.strip()
+                if not clause_str:
+                    continue
 
-            if spf == AuthStatus.MISSING:
-                m = re.search(
-                    r"\bspf=(pass|fail|softfail|neutral|none|temperror|permerror)\b",
+                if spf == AuthStatus.MISSING:
+                    m = re.search(
+                        r"\bspf=(pass|fail|softfail|neutral|none|temperror|permerror)\b",
+                        clause_str,
+                        re.I,
+                    )
+                    if m:
+                        spf = _parse_auth_status(m.group(1))
+                        m_spf_dom = re.search(r"smtp\.mailfrom=([^\s;]+)", clause_str, re.I)
+                        if m_spf_dom:
+                            val = m_spf_dom.group(1).strip().strip("<>").lower()
+                            spf_domain = val.rsplit("@", 1)[-1] if "@" in val else val
+
+                m_dkim = re.search(
+                    r"\bdkim=(pass|fail|neutral|none|temperror|permerror)\b",
                     clause_str,
                     re.I,
                 )
-                if m:
-                    spf = _parse_auth_status(m.group(1))
-                    m_spf_dom = re.search(r"smtp\.mailfrom=([^\s;]+)", clause_str, re.I)
-                    if m_spf_dom:
-                        val = m_spf_dom.group(1).strip().strip("<>").lower()
-                        spf_domain = val.rsplit("@", 1)[-1] if "@" in val else val
+                if m_dkim:
+                    status_candidate = _parse_auth_status(m_dkim.group(1))
+                    if dkim == AuthStatus.MISSING or (
+                        allow_dkim_override
+                        and status_candidate == AuthStatus.PASS
+                        and dkim != AuthStatus.PASS
+                    ):
+                        dkim = status_candidate
+                        m_dkim_dom = re.search(r"header\.d=([^\s;]+)", clause_str, re.I)
+                        dkim_domain = m_dkim_dom.group(1).strip().lower() if m_dkim_dom else None
 
-            m_dkim = re.search(
-                r"\bdkim=(pass|fail|neutral|none|temperror|permerror)\b",
-                clause_str,
-                re.I,
-            )
-            if m_dkim:
-                status_candidate = _parse_auth_status(m_dkim.group(1))
-                # Prefer a passing DKIM clause over earlier failed/missing ones
-                if dkim == AuthStatus.MISSING or (
-                    status_candidate == AuthStatus.PASS and dkim != AuthStatus.PASS
-                ):
-                    dkim = status_candidate
-                    m_dkim_dom = re.search(r"header\.d=([^\s;]+)", clause_str, re.I)
-                    dkim_domain = m_dkim_dom.group(1).strip().lower() if m_dkim_dom else None
+                if dmarc == AuthStatus.MISSING:
+                    m = re.search(
+                        r"\bdmarc=(pass|fail|none|temperror|permerror)\b",
+                        clause_str,
+                        re.I,
+                    )
+                    if m:
+                        dmarc = _parse_auth_status(m.group(1))
 
-            if dmarc == AuthStatus.MISSING:
-                m = re.search(
-                    r"\bdmarc=(pass|fail|none|temperror|permerror)\b",
-                    clause_str,
-                    re.I,
-                )
-                if m:
-                    dmarc = _parse_auth_status(m.group(1))
+    # Receiving MTA Authentication-Results take precedence; ARC only fills missing fields
+    _consume_auth_headers(primary_auth_headers, allow_dkim_override=True)
+    _consume_auth_headers(arc_auth_headers, allow_dkim_override=False)
 
     # Fallback to Received-SPF header if Authentication-Results had no SPF result
     if spf == AuthStatus.MISSING:
@@ -364,7 +370,11 @@ def parse_eml_bytes(raw_bytes: bytes) -> ParsedEmail:
             content_type == "message/rfc822"
             or (node.is_multipart() and disposition == "attachment")
         ):
-            payload = node.as_bytes()
+            inner = node.get_payload()
+            if content_type == "message/rfc822" and isinstance(inner, list) and inner:
+                payload = inner[0].as_bytes()
+            else:
+                payload = node.as_bytes()
             default_name = "forwarded.eml" if content_type == "message/rfc822" else "unnamed_attachment"
             attachments.append(
                 _analyze_attachment(
