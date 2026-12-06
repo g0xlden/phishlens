@@ -1,0 +1,22 @@
+From: CloudSec Weekly <newsletter@cloudsec-digest.example>
+To: analyst@company.example
+Reply-To: events@partner-rsvp.example
+Return-Path: <newsletter@cloudsec-digest.example>
+Subject: This week in SOC engineering + free webinar invite
+Date: Sun, 06 Dec 2026 03:30:00 +0000
+Message-ID: <20261206033000.1204@cloudsec-digest.example>
+Received: from fwd.cloudsec-digest.example (203.0.113.19) by mx.company.example with ESMTPS; Sun, 06 Dec 2026 03:30:02 +0000
+Authentication-Results: mx.company.example;
+    spf=softfail smtp.mailfrom=newsletter@cloudsec-digest.example;
+    dkim=pass header.d=cloudsec-digest.example;
+    dmarc=pass header.from=cloudsec-digest.example
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+Hi there,
+
+Join our live session on alert triage and STIX 2.1 workflows.
+Reserve your spot: https://bit.ly/cloudsec-2026-demo
+
+Best,
+CloudSec Weekly

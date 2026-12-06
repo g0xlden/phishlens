@@ -1,0 +1,23 @@
+From: Mercado Pago Seguridad <alertas@xn--mercadopag-nvi.click>
+To: usuario@company.example
+Reply-To: soporte@mercadopago-alerta.click
+Return-Path: <bounce@xn--mercadopag-nvi.click>
+Subject: Transferencia retenida: valida tu cuenta de Mercado Pago
+Date: Sun, 06 Dec 2026 03:25:00 +0000
+Message-ID: <20261206032500.7711@xn--mercadopag-nvi.click>
+Received: from smtp.xn--mercadopag-nvi.click (192.0.2.88) by mx.company.example with ESMTPS; Sun, 06 Dec 2026 03:25:01 +0000
+Authentication-Results: mx.company.example;
+    spf=softfail smtp.mailfrom=bounce@xn--mercadopag-nvi.click;
+    dkim=none;
+    dmarc=fail header.from=xn--mercadopag-nvi.click
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+
+<html>
+<body>
+  <p>Detectamos una transferencia pendiente de aprobacion en tu cuenta.</p>
+  <p>Ingresa al centro de seguridad oficial:</p>
+  <p><a href="https://xn--mercadopag-nvi.click/validar-cuenta">https://www.mercadopago.com.ar/seguridad</a></p>
+  <p>Si el enlace anterior no carga, utiliza el acceso alternativo: <a href="http://198.51.100.42/mp-verify">Portal alternativo</a></p>
+</body>
+</html>

@@ -1,0 +1,32 @@
+From: GitHub <notifications@github.com>
+To: analyst@company.example
+Reply-To: reply@github.com
+Return-Path: <noreply@github.com>
+Subject: [g0xlden/phishlens] Pull request #1 opened: Initial offline phishing analyzer
+Date: Sun, 06 Dec 2026 03:35:00 +0000
+Message-ID: <20261206033500.5501@github.com>
+Received: from out-23.smtp.github.com (192.0.2.10) by mx.company.example with ESMTPS; Sun, 06 Dec 2026 03:35:01 +0000
+Authentication-Results: mx.company.example;
+    spf=pass smtp.mailfrom=github.com;
+    dkim=pass header.d=github.com;
+    dmarc=pass header.from=github.com
+DKIM-Signature: v=1; a=rsa-sha256; d=github.com; s=pf2023; h=from:to:subject:date; b=SYNTHETIC_DEMO_SIGNATURE
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="boundary-gh"
+
+--boundary-gh
+Content-Type: text/plain; charset="utf-8"
+
+A new pull request was opened in g0xlden/phishlens:
+https://github.com/g0xlden/phishlens/pull/1
+
+--boundary-gh
+Content-Type: text/html; charset="utf-8"
+
+<html>
+<body>
+  <p>A new pull request was opened in <strong>g0xlden/phishlens</strong>.</p>
+  <p><a href="https://github.com/g0xlden/phishlens/pull/1">https://github.com/g0xlden/phishlens/pull/1</a></p>
+</body>
+</html>
+--boundary-gh--
