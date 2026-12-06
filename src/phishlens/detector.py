@@ -112,8 +112,36 @@ HIGH_RISK_TLDS: set[str] = {
     ".icu",
 }
 
+FILE_EXT_NOT_TLDS: set[str] = {
+    "pdf",
+    "doc",
+    "docx",
+    "xls",
+    "xlsx",
+    "xlsm",
+    "docm",
+    "ppt",
+    "pptx",
+    "txt",
+    "csv",
+    "rtf",
+    "zip",
+    "rar",
+    "png",
+    "jpg",
+    "jpeg",
+    "gif",
+    "svg",
+    "html",
+    "htm",
+    "eml",
+    "exe",
+    "ps1",
+    "js",
+}
+
 ANCHOR_URL_REGEX = re.compile(
-    r"(?:https?://)?([a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?(?:\.[a-z0-9\-]+)*\.[a-z]{2,})",
+    r"(https?://)?([a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?(?:\.[a-z0-9\-]+)*\.[a-z]{2,})",
     re.IGNORECASE,
 )
 
@@ -420,8 +448,12 @@ def _check_links(parsed: ParsedEmail) -> list[Finding]:
         if link.anchor_text and link.domain:
             anchor_match = ANCHOR_URL_REGEX.search(link.anchor_text)
             if anchor_match:
-                shown_host = anchor_match.group(1).lower()
-                if not _domains_aligned(shown_host, link.domain):
+                has_scheme = bool(anchor_match.group(1))
+                shown_host = anchor_match.group(2).lower()
+                tld = shown_host.rsplit(".", 1)[-1]
+                if (has_scheme or tld not in FILE_EXT_NOT_TLDS) and not _domains_aligned(
+                    shown_host, link.domain
+                ):
                     ev = f'Text="{link.anchor_text}" -> href="{link.href}"'
                     if ("URL-001", ev) not in seen_rules_evidence:
                         seen_rules_evidence.add(("URL-001", ev))
