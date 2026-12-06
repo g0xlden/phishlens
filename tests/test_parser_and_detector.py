@@ -190,3 +190,31 @@ def test_named_text_script_and_rfc822_attachment() -> None:
     assert all("inner-only.xyz" not in link.href for link in parsed.links)
     report = analyze_parsed_email(parsed)
     assert any(f.rule_id == "ATT-002" for f in report.findings)
+
+
+def test_arc_does_not_override_dkim_fail_and_filename_anchor_not_flagged() -> None:
+    raw = (
+        b"From: Docs <docs@company.example>\r\n"
+        b"To: user@company.example\r\n"
+        b"Authentication-Results: mx.company.example; spf=pass; dkim=fail header.d=company.example; dmarc=pass\r\n"
+        b"ARC-Authentication-Results: i=1; relay.example; dkim=pass header.d=company.example\r\n"
+        b"MIME-Version: 1.0\r\n"
+        b'Content-Type: multipart/alternative; boundary="b4"\r\n\r\n'
+        b"--b4\r\n"
+        b"Content-Type: text/plain; charset=utf-8\r\n\r\n"
+        b"Markdown link: [https://paypal.com](https://evil.example/login)\r\n"
+        b"--b4\r\n"
+        b"Content-Type: text/html; charset=utf-8\r\n\r\n"
+        b'<a href="https://docs.company.example/q1">invoice.pdf</a>\r\n'
+        b"--b4--\r\n"
+    )
+    parsed = parse_eml_bytes(raw)
+    assert parsed.auth.dkim == AuthStatus.FAIL
+    hrefs = {link.href for link in parsed.links}
+    assert "https://paypal.com" in hrefs
+    assert "https://evil.example/login" in hrefs
+
+    report = analyze_parsed_email(parsed)
+    rule_ids = {f.rule_id for f in report.findings}
+    assert "AUTH-002" in rule_ids
+    assert "URL-001" not in rule_ids
