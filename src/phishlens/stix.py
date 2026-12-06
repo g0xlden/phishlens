@@ -6,8 +6,10 @@ import ipaddress
 import json
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlparse
 from uuid import uuid4
 
+from phishlens.brands import is_official_domain
 from phishlens.models import IOC, AnalysisReport, IOCType
 
 
@@ -40,6 +42,29 @@ def _ioc_to_stix_pattern(ioc: IOC) -> str:
     return f"[artifact:payload_bin = '{literal}']"
 
 
+def _is_ioc_flagged(ioc: IOC, report: AnalysisReport) -> bool:
+    """Return True if the IOC is directly referenced by a detection finding."""
+    val_lower = ioc.value.lower()
+    for finding in report.findings:
+        if val_lower in finding.evidence.lower():
+            return True
+    return False
+
+
+def _is_official_ioc(ioc: IOC) -> bool:
+    if ioc.kind == IOCType.DOMAIN:
+        return is_official_domain(ioc.value)
+    if ioc.kind == IOCType.EMAIL and "@" in ioc.value:
+        return is_official_domain(ioc.value.rsplit("@", 1)[1])
+    if ioc.kind == IOCType.URL:
+        try:
+            host = urlparse(ioc.value).hostname or ""
+        except ValueError:
+            host = ""
+        return bool(host) and is_official_domain(host)
+    return False
+
+
 def build_stix_bundle(report: AnalysisReport) -> dict[str, Any]:
     """Build a STIX 2.1 bundle dict from an AnalysisReport."""
     created_at = _stix_timestamp()
@@ -55,6 +80,21 @@ def build_stix_bundle(report: AnalysisReport) -> dict[str, Any]:
 
     objects: list[dict[str, Any]] = []
     for ioc in report.iocs:
+        flagged = _is_ioc_flagged(ioc, report)
+        official = _is_official_ioc(ioc)
+        if flagged and report.risk_score >= 50:
+            indicator_types = ["malicious-activity"]
+            confidence = report.risk_score
+        elif official and not flagged:
+            indicator_types = ["benign"]
+            confidence = 0
+        elif report.risk_score >= 20:
+            indicator_types = ["anomalous-activity"]
+            confidence = min(report.risk_score, 45) if not flagged else report.risk_score
+        else:
+            indicator_types = ["benign"]
+            confidence = report.risk_score
+
         indicator: dict[str, Any] = {
             "type": "indicator",
             "spec_version": "2.1",
@@ -67,17 +107,11 @@ def build_stix_bundle(report: AnalysisReport) -> dict[str, Any]:
             "pattern_type": "stix",
             "pattern_version": "2.1",
             "pattern": _ioc_to_stix_pattern(ioc),
-            "indicator_types": (
-                ["malicious-activity"]
-                if report.risk_score >= 50
-                else ["anomalous-activity"]
-                if report.risk_score >= 20
-                else ["benign"]
-            ),
+            "indicator_types": indicator_types,
             "labels": ["phishlens", report.verdict.value.lower(), ioc.kind.value],
-            "confidence": report.risk_score,
+            "confidence": confidence,
         }
-        if external_refs:
+        if external_refs and flagged:
             indicator["external_references"] = external_refs
         objects.append(indicator)
 
