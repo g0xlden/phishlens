@@ -24,7 +24,7 @@ from phishlens.models import (
 )
 
 URL_REGEX = re.compile(
-    r"(?:https?://|ftp://)[^\s<>\"'()\[\]{}]+",
+    r"(?:https?://|ftp://)[^\s<>\"'{}]+",
     re.IGNORECASE,
 )
 
@@ -162,29 +162,47 @@ def _parse_auth_headers(msg: EmailMessage) -> AuthResults:
     ] + [str(v) for v in msg.get_all("ARC-Authentication-Results", [])]
 
     for header in auth_res_headers:
-        if spf == AuthStatus.MISSING:
-            m = re.search(r"\bspf=(pass|fail|softfail|neutral|none|temperror|permerror)\b", header, re.I)
-            if m:
-                spf = _parse_auth_status(m.group(1))
-        if dkim == AuthStatus.MISSING:
-            m = re.search(r"\bdkim=(pass|fail|neutral|none|temperror|permerror)\b", header, re.I)
-            if m:
-                dkim = _parse_auth_status(m.group(1))
-        if dmarc == AuthStatus.MISSING:
-            m = re.search(r"\bdmarc=(pass|fail|none|temperror|permerror)\b", header, re.I)
-            if m:
-                dmarc = _parse_auth_status(m.group(1))
+        for clause in header.split(";"):
+            clause_str = clause.strip()
+            if not clause_str:
+                continue
 
-        if spf_domain is None:
-            m_spf_dom = re.search(r"smtp\.mailfrom=([^\s;]+)", header, re.I)
-            if m_spf_dom:
-                val = m_spf_dom.group(1).strip().strip("<>").lower()
-                spf_domain = val.rsplit("@", 1)[-1] if "@" in val else val
+            if spf == AuthStatus.MISSING:
+                m = re.search(
+                    r"\bspf=(pass|fail|softfail|neutral|none|temperror|permerror)\b",
+                    clause_str,
+                    re.I,
+                )
+                if m:
+                    spf = _parse_auth_status(m.group(1))
+                    m_spf_dom = re.search(r"smtp\.mailfrom=([^\s;]+)", clause_str, re.I)
+                    if m_spf_dom:
+                        val = m_spf_dom.group(1).strip().strip("<>").lower()
+                        spf_domain = val.rsplit("@", 1)[-1] if "@" in val else val
 
-        if dkim_domain is None:
-            m_dkim_dom = re.search(r"header\.d=([^\s;]+)", header, re.I)
-            if m_dkim_dom:
-                dkim_domain = m_dkim_dom.group(1).strip().lower()
+            m_dkim = re.search(
+                r"\bdkim=(pass|fail|neutral|none|temperror|permerror)\b",
+                clause_str,
+                re.I,
+            )
+            if m_dkim:
+                status_candidate = _parse_auth_status(m_dkim.group(1))
+                # Prefer a passing DKIM clause over earlier failed/missing ones
+                if dkim == AuthStatus.MISSING or (
+                    status_candidate == AuthStatus.PASS and dkim != AuthStatus.PASS
+                ):
+                    dkim = status_candidate
+                    m_dkim_dom = re.search(r"header\.d=([^\s;]+)", clause_str, re.I)
+                    dkim_domain = m_dkim_dom.group(1).strip().lower() if m_dkim_dom else None
+
+            if dmarc == AuthStatus.MISSING:
+                m = re.search(
+                    r"\bdmarc=(pass|fail|none|temperror|permerror)\b",
+                    clause_str,
+                    re.I,
+                )
+                if m:
+                    dmarc = _parse_auth_status(m.group(1))
 
     # Fallback to Received-SPF header if Authentication-Results had no SPF result
     if spf == AuthStatus.MISSING:
@@ -223,17 +241,33 @@ def _is_ip_literal(host: str) -> bool:
         return False
 
 
+def _trim_text_url(raw: str) -> str:
+    """Trim trailing prose punctuation from plain-text URLs while preserving balanced parens."""
+    url = raw.strip()
+    while url and url[-1] in ".,;:!?":
+        url = url[:-1]
+    while url.endswith(")") and url.count(")") > url.count("("):
+        url = url[:-1]
+    while url.endswith("]") and url.count("]") > url.count("["):
+        url = url[:-1]
+    return url
+
+
 def _build_link(href: str, anchor_text: str, source: str) -> ExtractedLink | None:
-    cleaned = href.strip().rstrip(".,;)")
+    cleaned = _trim_text_url(href) if source == "text" else href.strip()
     if not cleaned or cleaned.startswith(("#", "mailto:", "tel:")):
         return None
 
-    parsed = urlparse(cleaned)
+    try:
+        parsed = urlparse(cleaned)
+        host = (parsed.hostname or "").lower()
+    except ValueError:
+        return None
+
     scheme = parsed.scheme.lower()
     if scheme not in ("http", "https", "ftp", "javascript", "data"):
         return None
 
-    host = (parsed.hostname or "").lower()
     decoded_domain, is_punycode = decode_idna_domain(host) if host else ("", False)
     return ExtractedLink(
         href=cleaned,
@@ -319,18 +353,37 @@ def parse_eml_bytes(raw_bytes: bytes) -> ParsedEmail:
     seen_link_keys: set[tuple[str, str, str]] = set()
     attachments: list[AttachmentInfo] = []
 
-    parts = list(msg.walk()) if msg.is_multipart() else [msg]
-    for part in parts:
-        if part.is_multipart():
-            continue
+    def _walk_parts(node: EmailMessage) -> None:
+        content_type = node.get_content_type()
+        disposition = (node.get_content_disposition() or "").lower()
+        filename = node.get_filename()
 
-        content_type = part.get_content_type()
-        disposition = (part.get_content_disposition() or "").lower()
-        filename = part.get_filename()
+        # Treat attached/forwarded RFC 822 emails as opaque attachments so their hash is recorded
+        # and their inner links are not attributed to the outer message.
+        if node is not msg and (
+            content_type == "message/rfc822"
+            or (node.is_multipart() and disposition == "attachment")
+        ):
+            payload = node.as_bytes()
+            default_name = "forwarded.eml" if content_type == "message/rfc822" else "unnamed_attachment"
+            attachments.append(
+                _analyze_attachment(
+                    filename=filename or default_name,
+                    content_type=content_type,
+                    payload=payload,
+                )
+            )
+            return
 
-        # Treat explicit attachments or named non-body parts as attachments
-        if disposition == "attachment" or (filename and content_type not in ("text/plain",)):
-            payload = part.get_payload(decode=True) or b""
+        if node.is_multipart():
+            for child in node.iter_parts():
+                if isinstance(child, EmailMessage):
+                    _walk_parts(child)
+            return
+
+        # Any explicit attachment or named part (including named text/plain scripts) is an attachment
+        if disposition == "attachment" or filename:
+            payload = node.get_payload(decode=True) or b""
             attachments.append(
                 _analyze_attachment(
                     filename=filename or "unnamed_attachment",
@@ -338,16 +391,16 @@ def parse_eml_bytes(raw_bytes: bytes) -> ParsedEmail:
                     payload=payload,
                 )
             )
-            continue
+            return
 
         try:
-            text_content = part.get_content()
+            text_content = node.get_content()
         except Exception:
-            raw_part = part.get_payload(decode=True) or b""
+            raw_part = node.get_payload(decode=True) or b""
             text_content = raw_part.decode("utf-8", errors="replace")
 
         if not isinstance(text_content, str):
-            continue
+            return
 
         if content_type == "text/html":
             html_parser = _LinkHTMLParser()
@@ -367,6 +420,8 @@ def parse_eml_bytes(raw_bytes: bytes) -> ParsedEmail:
                     if key not in seen_link_keys:
                         seen_link_keys.add(key)
                         links.append(link)
+
+    _walk_parts(msg)
 
     headers_dict: dict[str, list[str]] = {}
     for key in ("From", "To", "Reply-To", "Return-Path", "Subject", "Date", "Message-ID"):
