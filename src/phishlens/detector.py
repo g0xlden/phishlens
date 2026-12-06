@@ -113,7 +113,7 @@ HIGH_RISK_TLDS: set[str] = {
 }
 
 ANCHOR_URL_REGEX = re.compile(
-    r"(?:https?://)?([a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?(?:\.[a-z0-9\-]+)+\.[a-z]{2,})",
+    r"(?:https?://)?([a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?(?:\.[a-z0-9\-]+)*\.[a-z]{2,})",
     re.IGNORECASE,
 )
 
@@ -125,10 +125,21 @@ def defang_value(kind: IOCType, value: str) -> str:
     if kind == IOCType.URL:
         defanged = re.sub(r"^https://", "hxxps://", value, flags=re.IGNORECASE)
         defanged = re.sub(r"^http://", "hxxp://", defanged, flags=re.IGNORECASE)
-        parsed = urlparse(value)
-        if parsed.hostname:
-            safe_host = parsed.hostname.replace(".", "[.]")
-            defanged = defanged.replace(parsed.hostname, safe_host, 1)
+        defanged = re.sub(r"^ftp://", "fxp://", defanged, flags=re.IGNORECASE)
+        try:
+            parsed = urlparse(value)
+            hostname = parsed.hostname
+        except ValueError:
+            hostname = None
+        if hostname:
+            safe_host = hostname.replace(".", "[.]")
+            defanged = re.sub(
+                re.escape(hostname),
+                lambda _: safe_host,
+                defanged,
+                count=1,
+                flags=re.IGNORECASE,
+            )
         return defanged
     if kind in (IOCType.DOMAIN, IOCType.IP):
         return value.replace(".", "[.]")
