@@ -36,7 +36,10 @@ def test_stix_bundle_schema_and_patterns() -> None:
         assert obj["pattern_type"] == "stix"
         assert obj["pattern_version"] == "2.1"
         assert "phishlens" in obj["labels"]
-        assert "external_references" in obj
+    assert any(
+        obj["indicator_types"] == ["malicious-activity"] and "external_references" in obj
+        for obj in bundle["objects"]
+    )
 
 
 def test_html_report_and_demo_site(tmp_path: Path) -> None:

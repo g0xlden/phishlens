@@ -128,6 +128,65 @@ def test_attachment_types_and_sha256() -> None:
 
 def test_defang_value() -> None:
     assert defang_value(IOCType.URL, "https://evil.xyz/login") == "hxxps://evil[.]xyz/login"
+    assert defang_value(IOCType.URL, "HTTPS://EVIL.XYZ/login") == "hxxps://evil[.]xyz/login"
+    assert defang_value(IOCType.URL, "ftp://FILES.EVIL.XYZ/a") == "fxp://files[.]evil[.]xyz/a"
     assert defang_value(IOCType.DOMAIN, "evil.xyz") == "evil[.]xyz"
     assert defang_value(IOCType.IP, "198.51.100.1") == "198[.]51[.]100[.]1"
     assert defang_value(IOCType.EMAIL, "a@b.com") == "a[@]b[.]com"
+
+
+def test_root_domain_anchor_mismatch_and_malformed_url_and_ipv6() -> None:
+    raw = (
+        b"From: Alert <alert@evil.example>\r\n"
+        b"To: victim@company.example\r\n"
+        b"Authentication-Results: mx; spf=pass; dkim=pass; dkim=fail header.d=other.example; dmarc=pass\r\n"
+        b"MIME-Version: 1.0\r\n"
+        b'Content-Type: multipart/alternative; boundary="b2"\r\n\r\n'
+        b"--b2\r\n"
+        b"Content-Type: text/plain; charset=utf-8\r\n\r\n"
+        b"See https://en.wikipedia.org/wiki/Phishing_(security) and http://[2001:db8::1]/login and http://[::1/bad\r\n"
+        b"--b2\r\n"
+        b"Content-Type: text/html; charset=utf-8\r\n\r\n"
+        b'<a href="https://evil.example/login">https://paypal.com</a>\r\n'
+        b"--b2--\r\n"
+    )
+    parsed = parse_eml_bytes(raw)
+    # Malformed URL ignored without crashing; IPv6 and balanced-paren URLs preserved
+    hrefs = {link.href for link in parsed.links}
+    assert "https://en.wikipedia.org/wiki/Phishing_(security)" in hrefs
+    assert "http://[2001:db8::1]/login" in hrefs
+    # Passing DKIM without header.d must not borrow header.d from a failing DKIM clause
+    assert parsed.auth.dkim == AuthStatus.PASS
+    assert parsed.auth.dkim_domain is None
+
+    report = analyze_parsed_email(parsed)
+    rule_ids = {f.rule_id for f in report.findings}
+    assert "URL-001" in rule_ids
+    assert "URL-002" in rule_ids
+    assert "AUTH-005" not in rule_ids
+
+
+def test_named_text_script_and_rfc822_attachment() -> None:
+    raw = (
+        b"From: Sender <sender@example.com>\r\n"
+        b"To: victim@example.com\r\n"
+        b"Authentication-Results: mx; spf=pass; dkim=pass header.d=example.com; dmarc=pass\r\n"
+        b"MIME-Version: 1.0\r\n"
+        b'Content-Type: multipart/mixed; boundary="b3"\r\n\r\n'
+        b"--b3\r\n"
+        b'Content-Type: text/plain; name="dropper.ps1"\r\n\r\n'
+        b"Write-Host 'demo'\r\n"
+        b"--b3\r\n"
+        b'Content-Type: message/rfc822; name="inner.eml"\r\n'
+        b'Content-Disposition: attachment; filename="inner.eml"\r\n\r\n'
+        b"From: inner@evil.xyz\r\nSubject: Inner\r\n\r\nhttps://inner-only.xyz/path\r\n"
+        b"--b3--\r\n"
+    )
+    parsed = parse_eml_bytes(raw)
+    names = {att.filename for att in parsed.attachments}
+    assert "dropper.ps1" in names
+    assert "inner.eml" in names
+    # Inner forwarded email links must not leak into outer email links
+    assert all("inner-only.xyz" not in link.href for link in parsed.links)
+    report = analyze_parsed_email(parsed)
+    assert any(f.rule_id == "ATT-002" for f in report.findings)
