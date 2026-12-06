@@ -9,6 +9,7 @@ from typing import Annotated
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -102,7 +103,11 @@ def render_terminal(report: AnalysisReport, console: Console) -> None:
                 f.rule_id,
                 Text(f.severity.value.upper(), style=_severity_style(f.severity)),
                 f"+{f.score}",
-                f"[bold]{f.title}[/bold]\n{f.explanation}\n[dim]{f.evidence}[/dim]",
+                (
+                    f"[bold]{escape(f.title)}[/bold]\n"
+                    f"{escape(f.explanation)}\n"
+                    f"[dim]{escape(f.evidence)}[/dim]"
+                ),
                 mitre_str,
             )
         console.print(findings_table)
@@ -116,7 +121,12 @@ def render_terminal(report: AnalysisReport, console: Console) -> None:
         att_table.add_column("Size", justify="right")
         att_table.add_column("SHA-256", style="dim")
         for att in report.email.attachments:
-            att_table.add_row(att.filename, att.content_type, f"{att.size_bytes} B", att.sha256)
+            att_table.add_row(
+                escape(att.filename),
+                escape(att.content_type),
+                f"{att.size_bytes} B",
+                att.sha256,
+            )
         console.print(att_table)
 
     if report.iocs:
@@ -125,7 +135,7 @@ def render_terminal(report: AnalysisReport, console: Console) -> None:
         ioc_table.add_column("Defanged Value")
         ioc_table.add_column("Context", style="dim")
         for ioc in report.iocs:
-            ioc_table.add_row(ioc.kind.value, ioc.defanged, ioc.context)
+            ioc_table.add_row(ioc.kind.value, escape(ioc.defanged), escape(ioc.context))
         console.print(ioc_table)
 
 
