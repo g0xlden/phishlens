@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PhishLens Report — {{ report.source_file }}</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #121a2f;
+      --surface-2: #18233f;
+      --border: #253457;
+      --text: #e6edf7;
+      --muted: #93a4c3;
+      --accent: #38bdf8;
+      --clean: #22c55e;
+      --suspicious: #f59e0b;
+      --likely: #fb923c;
+      --critical: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      letter-spacing: -0.02em;
+    }
+    .brand .subtitle {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .nav-links {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-block;
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .hero {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      margin-bottom: 22px;
+    }
+    @media (max-width: 720px) {
+      .hero { grid-template-columns: 1fr; }
+    }
+    .score-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 18px;
+      border: 1px solid var(--border);
+      text-align: center;
+    }
+    .score-num {
+      font-size: 3rem;
+      font-weight: 800;
+      line-height: 1;
+      font-family: var(--mono);
+    }
+    .score-max { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .verdict-pill {
+      margin-top: 12px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .verdict-CLEAN { background: rgba(34,197,94,0.16); color: var(--clean); border: 1px solid rgba(34,197,94,0.4); }
+    .verdict-SUSPICIOUS { background: rgba(245,158,11,0.16); color: var(--suspicious); border: 1px solid rgba(245,158,11,0.4); }
+    .verdict-LIKELY_PHISHING { background: rgba(251,146,60,0.16); color: var(--likely); border: 1px solid rgba(251,146,60,0.4); }
+    .verdict-HIGH_CONFIDENCE_PHISHING { background: rgba(239,68,68,0.16); color: var(--critical); border: 1px solid rgba(239,68,68,0.4); }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .meta-item {
+      background: var(--surface-2);
+      border-radius: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+    }
+    .meta-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .meta-val {
+      font-size: 0.9rem;
+      margin-top: 3px;
+      word-break: break-word;
+      font-family: var(--mono);
+    }
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .section h2 {
+      margin: 0 0 14px;
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .count-chip {
+      font-size: 0.78rem;
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-family: var(--mono);
+    }
+    .auth-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .auth-card {
+      flex: 1 1 180px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      font-family: var(--mono);
+    }
+    .auth-pass { background: rgba(34,197,94,0.16); color: var(--clean); }
+    .auth-fail { background: rgba(239,68,68,0.16); color: var(--critical); }
+    .auth-softfail, .auth-neutral, .auth-temperror, .auth-permerror {
+      background: rgba(245,158,11,0.16); color: var(--suspicious);
+    }
+    .auth-missing, .auth-none { background: rgba(147,164,195,0.16); color: var(--muted); }
+    .sev-critical { background: rgba(239,68,68,0.18); color: var(--critical); }
+    .sev-high { background: rgba(251,146,60,0.18); color: var(--likely); }
+    .sev-medium { background: rgba(245,158,11,0.18); color: var(--suspicious); }
+    .sev-low { background: rgba(56,189,248,0.18); color: var(--accent); }
+    .sev-info { background: rgba(147,164,195,0.18); color: var(--muted); }
+    .mitre-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .mitre-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: rgba(56,189,248,0.12);
+      border: 1px solid rgba(56,189,248,0.35);
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.8rem;
+      font-family: var(--mono);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      color: var(--muted);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    tr:last-child td { border-bottom: none; }
+    code {
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      background: var(--surface-2);
+      padding: 2px 6px;
+      border-radius: 5px;
+      word-break: break-all;
+    }
+    .empty {
+      color: var(--muted);
+      font-style: italic;
+      margin: 4px 0;
+    }
+    .summary-text {
+      margin: 0 0 14px;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-top: 32px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>PhishLens Analysis Report</h1>
+        <div class="subtitle">Offline Phishing Triage &bull; {{ report.source_file }} &bull; {{ report.analyzed_at }}</div>
+      </div>
+      <div class="nav-links">
+        {% if back_link %}
+        <a class="btn" href="{{ back_link }}">&larr; All Samples</a>
+        {% endif %}
+        {% if json_link %}
+        <a class="btn" href="{{ json_link }}">JSON Report</a>
+        {% endif %}
+        {% if stix_link %}
+        <a class="btn" href="{{ stix_link }}">STIX 2.1 Bundle</a>
+        {% endif %}
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="score-box">
+        <div class="score-num">{{ report.risk_score }}</div>
+        <div class="score-max">Risk Score / 100</div>
+        <div class="verdict-pill verdict-{{ report.verdict.value }}">{{ report.verdict.value | replace('_', ' ') }}</div>
+      </div>
+      <div>
+        <p class="summary-text">{{ report.summary }}</p>
+        <div class="meta-grid">
+          <div class="meta-item">
+            <div class="meta-label">Subject</div>
+            <div class="meta-val">{{ report.email.subject }}</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">From</div>
+            <div class="meta-val">
+              {% if report.email.from_addr %}
+                {% if report.email.from_addr.display_name %}{{ report.email.from_addr.display_name }} &lt;{{ report.email.from_addr.address }}&gt;{% else %}{{ report.email.from_addr.address }}{% endif %}
+              {% else %}(none){% endif %}
+            </div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">Reply-To</div>
+            <div class="meta-val">{{ report.email.reply_to.address if report.email.reply_to else "(same / not set)" }}</div>
+          </div>
+          <div class="meta-item">
+            <div class="meta-label">Return-Path</div>
+            <div class="meta-val">{{ report.email.return_path.address if report.email.return_path else "(not set)" }}</div>
+          </div>
+        </div>
+        {% if report.mitre_techniques %}
+        <div class="mitre-list">
+          {% for tech in report.mitre_techniques %}
+          <a class="mitre-chip" href="{{ tech.url }}" target="_blank" rel="noopener noreferrer">
+            <strong>{{ tech.id }}</strong> {{ tech.name }}
+          </a>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Email Authentication (Header Inspection)</h2>
+      <div class="auth-row">
+        <div class="auth-card">
+          <div>
+            <div class="meta-label">SPF</div>
+            <div class="subtitle">{{ report.email.auth.spf_domain or "no mailfrom domain" }}</div>
+          </div>
+          <span class="badge auth-{{ report.email.auth.spf.value }}">{{ report.email.auth.spf.value }}</span>
+        </div>
+        <div class="auth-card">
+          <div>
+            <div class="meta-label">DKIM</div>
+            <div class="subtitle">{{ report.email.auth.dkim_domain or "no signing domain" }}</div>
+          </div>
+          <span class="badge auth-{{ report.email.auth.dkim.value }}">{{ report.email.auth.dkim.value }}</span>
+        </div>
+        <div class="auth-card">
+          <div>
+            <div class="meta-label">DMARC</div>
+            <div class="subtitle">Header policy check</div>
+          </div>
+          <span class="badge auth-{{ report.email.auth.dmarc.value }}">{{ report.email.auth.dmarc.value }}</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Detection Findings <span class="count-chip">{{ report.findings | length }}</span></h2>
+      {% if report.findings %}
+      <table>
+        <thead>
+          <tr>
+            <th>Rule</th>
+            <th>Severity</th>
+            <th>Pts</th>
+            <th>Finding &amp; Explanation</th>
+            <th>MITRE ATT&amp;CK</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in report.findings %}
+          <tr>
+            <td><code>{{ f.rule_id }}</code></td>
+            <td><span class="badge sev-{{ f.severity.value }}">{{ f.severity.value }}</span></td>
+            <td><code>+{{ f.score }}</code></td>
+            <td>
+              <strong>{{ f.title }}</strong><br />
+              <span style="color: var(--muted);">{{ f.explanation }}</span><br />
+              <code>{{ f.evidence }}</code>
+            </td>
+            <td>
+              {% for t in f.mitre_attack %}
+              <div><code>{{ t.id }}</code></div>
+              {% endfor %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">No suspicious indicators triggered for this message.</p>
+      {% endif %}
+    </section>
+
+    <section class="section">
+      <h2>Extracted Links <span class="count-chip">{{ report.email.links | length }}</span></h2>
+      {% if report.email.links %}
+      <table>
+        <thead>
+          <tr>
+            <th>Source</th>
+            <th>Visible Text</th>
+            <th>Target URL (Defanged)</th>
+            <th>Domain</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for link in report.email.links %}
+          <tr>
+            <td><code>{{ link.source }}</code></td>
+            <td>{{ link.anchor_text or "(plain URL)" }}</td>
+            <td><code>{{ defang_url(link.href) }}</code></td>
+            <td>
+              <code>{{ link.domain | replace('.', '[.]') }}</code>
+              {% if link.is_punycode %}<br /><span class="badge sev-high">IDN: {{ link.decoded_domain }}</span>{% endif %}
+              {% if link.is_ip_literal %}<br /><span class="badge sev-high">IP literal</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">No links found in this email.</p>
+      {% endif %}
+    </section>
+
+    <section class="section">
+      <h2>Attachments &amp; SHA-256 Hashes <span class="count-chip">{{ report.email.attachments | length }}</span></h2>
+      {% if report.email.attachments %}
+      <table>
+        <thead>
+          <tr>
+            <th>Filename</th>
+            <th>MIME Type</th>
+            <th>Size</th>
+            <th>Flags</th>
+            <th>SHA-256</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for att in report.email.attachments %}
+          <tr>
+            <td><code>{{ att.filename }}</code></td>
+            <td><code>{{ att.content_type }}</code></td>
+            <td>{{ att.size_bytes }} B</td>
+            <td>
+              {% if att.is_double_extension %}<span class="badge sev-critical">Double Ext</span> {% endif %}
+              {% if att.is_executable %}<span class="badge sev-critical">Executable</span> {% endif %}
+              {% if att.is_macro_enabled %}<span class="badge sev-high">Macro</span> {% endif %}
+              {% if att.is_html_smuggling %}<span class="badge sev-high">HTML Smuggling</span> {% endif %}
+              {% if att.is_archive %}<span class="badge sev-medium">Archive</span> {% endif %}
+              {% if not (att.is_double_extension or att.is_executable or att.is_macro_enabled or att.is_html_smuggling or att.is_archive) %}
+                <span class="badge sev-info">Standard</span>
+              {% endif %}
+            </td>
+            <td><code>{{ att.sha256 }}</code></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">No attachments found in this email.</p>
+      {% endif %}
+    </section>
+
+    <section class="section">
+      <h2>Extracted IOCs (Defanged) <span class="count-chip">{{ report.iocs | length }}</span></h2>
+      {% if report.iocs %}
+      <table>
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>Defanged Value</th>
+            <th>Context</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ioc in report.iocs %}
+          <tr>
+            <td><code>{{ ioc.kind.value }}</code></td>
+            <td><code>{{ ioc.defanged }}</code></td>
+            <td>{{ ioc.context }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">No IOCs extracted.</p>
+      {% endif %}
+    </section>
+
+    <footer>
+      Generated 100% offline by <strong>PhishLens</strong> &bull; Raw EML SHA-256: <code>{{ report.email.raw_sha256 }}</code>
+    </footer>
+  </div>
+</body>
+</html>

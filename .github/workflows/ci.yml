@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install '.[dev]'
+      - run: ruff check .
+      - run: pytest --cov=phishlens --cov-report=term-missing --cov-fail-under=85
+      - name: Build static demo site
+        run: sh samples/build_demo.sh
+      - name: Verify demo outputs exist
+        run: |
+          test -f site/index.html
+          test -f site/01_microsoft365_credential_phish.html
+          test -f site/01_microsoft365_credential_phish.stix.json
+          test -f site/05_legitimate_github_notification.html
+
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install build
+      - run: python -m build

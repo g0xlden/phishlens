@@ -1,0 +1,32 @@
+From: Accounts Payable <billing@vendor-portal-ar.example>
+To: finance@company.example
+Reply-To: payments@quick-remit.xyz
+Return-Path: <billing@vendor-portal-ar.example>
+Subject: Overdue Invoice #8842 - Immediate Payment Confirmation Needed
+Date: Sun, 06 Dec 2026 03:20:00 +0000
+Message-ID: <20261206032000.4410@vendor-portal-ar.example>
+Received: from relay.vendor-portal-ar.example (198.51.100.77) by mx.company.example with ESMTPS; Sun, 06 Dec 2026 03:20:03 +0000
+Authentication-Results: mx.company.example;
+    spf=fail smtp.mailfrom=billing@vendor-portal-ar.example;
+    dkim=none;
+    dmarc=fail header.from=vendor-portal-ar.example
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="boundary-inv"
+
+--boundary-inv
+Content-Type: text/plain; charset="utf-8"
+
+Hello Finance Team,
+
+Please find attached the updated invoice #8842. Enable content when opening the workbook to view the signed tax breakdown.
+
+Regards,
+Accounts Payable
+
+--boundary-inv
+Content-Type: application/vnd.ms-excel.sheet.macroEnabled.12; name="Factura_AFIP_2026.pdf.xlsm"
+Content-Disposition: attachment; filename="Factura_AFIP_2026.pdf.xlsm"
+Content-Transfer-Encoding: base64
+
+U0lNVUxBVEVEX0JFTklHTl9NRUNST19QQVlMT0FEX0ZPUl9QSElTSExFTlNfREVNT19PTkxZCg==
+--boundary-inv--

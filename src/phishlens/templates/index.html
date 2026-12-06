@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PhishLens — Offline Phishing Email Analyzer Demo</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #121a2f;
+      --surface-2: #18233f;
+      --border: #253457;
+      --text: #e6edf7;
+      --muted: #93a4c3;
+      --accent: #38bdf8;
+      --clean: #22c55e;
+      --suspicious: #f59e0b;
+      --likely: #fb923c;
+      --critical: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 36px 20px 72px;
+    }
+    header {
+      margin-bottom: 28px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 {
+      margin: 0;
+      font-size: 2rem;
+      letter-spacing: -0.02em;
+    }
+    header p {
+      margin: 8px 0 0;
+      color: var(--muted);
+      max-width: 760px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .kpi-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .kpi-val {
+      font-size: 1.85rem;
+      font-weight: 800;
+      font-family: var(--mono);
+      margin-top: 4px;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 22px;
+    }
+    .panel h2 {
+      margin: 0 0 14px;
+      font-size: 1.1rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th {
+      color: var(--muted);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    tr:last-child td { border-bottom: none; }
+    .verdict {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      font-family: var(--mono);
+    }
+    .verdict-CLEAN { background: rgba(34,197,94,0.16); color: var(--clean); }
+    .verdict-SUSPICIOUS { background: rgba(245,158,11,0.16); color: var(--suspicious); }
+    .verdict-LIKELY_PHISHING { background: rgba(251,146,60,0.16); color: var(--likely); }
+    .verdict-HIGH_CONFIDENCE_PHISHING { background: rgba(239,68,68,0.16); color: var(--critical); }
+    .score {
+      font-family: var(--mono);
+      font-weight: 700;
+    }
+    .links {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-block;
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-primary {
+      background: rgba(56,189,248,0.15);
+      border-color: rgba(56,189,248,0.45);
+      color: var(--accent);
+    }
+    code {
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      background: var(--surface-2);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+    .callout {
+      background: var(--surface-2);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      padding: 14px 16px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-top: 28px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>PhishLens — Offline Phishing Email Analyzer</h1>
+      <p>
+        Static SOC triage showcase generated completely offline from 5 synthetic <code>.eml</code> samples
+        (phishing, suspicious, and legitimate). Zero network requests, zero link execution, MITRE ATT&amp;CK mapped,
+        with STIX 2.1 IOC bundles ready for ThreatPulse-IOC.
+      </p>
+    </header>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Samples Analyzed</div>
+        <div class="kpi-val">{{ items | length }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Phishing Detected</div>
+        <div class="kpi-val" style="color: var(--critical);">{{ phishing_count }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Suspicious</div>
+        <div class="kpi-val" style="color: var(--suspicious);">{{ suspicious_count }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Clean / Legitimate</div>
+        <div class="kpi-val" style="color: var(--clean);">{{ clean_count }}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Total IOCs Extracted</div>
+        <div class="kpi-val" style="color: var(--accent);">{{ total_iocs }}</div>
+      </div>
+    </div>
+
+    <section class="panel">
+      <h2>Analyzed Email Samples</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Sample</th>
+            <th>Subject &amp; Sender</th>
+            <th>Score</th>
+            <th>Verdict</th>
+            <th>ATT&amp;CK</th>
+            <th>Artifacts</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+          <tr>
+            <td><code>{{ item.report.source_file }}</code></td>
+            <td>
+              <strong>{{ item.report.email.subject }}</strong><br />
+              <span style="color: var(--muted); font-size: 0.82rem;">
+                {{ item.report.email.from_addr.address if item.report.email.from_addr else "(unknown)" }}
+              </span>
+            </td>
+            <td class="score">{{ item.report.risk_score }}/100</td>
+            <td><span class="verdict verdict-{{ item.report.verdict.value }}">{{ item.report.verdict.value | replace('_', ' ') }}</span></td>
+            <td>
+              {% if item.report.mitre_techniques %}
+                {% for t in item.report.mitre_techniques %}
+                  <code>{{ t.id }}</code>
+                {% endfor %}
+              {% else %}
+                <span style="color: var(--muted);">&mdash;</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="links">
+                <a class="btn btn-primary" href="{{ item.html_file }}">HTML Report</a>
+                <a class="btn" href="{{ item.json_file }}">JSON</a>
+                <a class="btn" href="{{ item.stix_file }}">STIX 2.1</a>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <div class="callout">
+      <strong>SOC Workflow Integration:</strong> Every email produces a standard STIX 2.1 bundle
+      (<code>indicator</code> objects for IPs, domains, URLs, email addresses, and attachment SHA-256 hashes)
+      designed to feed directly into <a href="https://github.com/g0xlden/threatpulse-ioc" style="color: var(--accent);">ThreatPulse-IOC</a>
+      or any SIEM/TIP platform.
+    </div>
+
+    <footer>
+      Built with Python 3.11 stdlib, Typer, Rich, and Jinja2 &bull; Generated {{ generated_at }}
+    </footer>
+  </div>
+</body>
+</html>
